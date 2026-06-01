@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PPP — Surface Candidates</title>
+<style>
+  :root { --ppp:#81AABC; --ink:#1F4E79; --ok:#2e7d32; --err:#c62828; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin:0;
+         background:#f4f6f8; color:#222; display:flex; min-height:100vh; align-items:center; justify-content:center; }
+  .card { background:#fff; max-width:520px; width:92%; padding:32px 34px; border-radius:14px;
+          box-shadow:0 8px 30px rgba(0,0,0,.08); text-align:center; }
+  h1 { color:var(--ink); font-size:20px; margin:0 0 6px; }
+  .sub { color:#667; font-size:13px; margin-bottom:22px; }
+  .guid { font-family:Consolas,monospace; font-size:12px; background:#f0f3f6; padding:6px 10px;
+          border-radius:6px; display:inline-block; word-break:break-all; color:#334; }
+  button { margin-top:22px; background:var(--ink); color:#fff; border:0; padding:13px 26px;
+           font-size:15px; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .status { margin-top:18px; font-size:14px; min-height:20px; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  .spin { display:inline-block; width:16px; height:16px; border:2px solid #ccc;
+          border-top-color:var(--ink); border-radius:50%; animation:s .8s linear infinite; vertical-align:middle; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  .foot { margin-top:24px; font-size:11px; color:#99a; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Surface Candidates from Encore</h1>
+    <div class="sub">Platinum Pacific Partners · candidate-surfacing</div>
+
+    <div id="guidWrap">Search&nbsp;ID: <span class="guid" id="guidView">—</span></div>
+
+    <button id="go" disabled>Surface candidates</button>
+    <div class="status" id="status"></div>
+
+    <div class="foot">Results are written to the review sheet. Nothing is changed in Encore and no candidate is contacted.</div>
+  </div>
+
+<script>
+  // ---------------------------------------------------------------------------
+  // CONFIG — replace with YOUR n8n Cloud webhook URL after you import the workflow.
+  // (n8n shows it on the Webhook node, e.g. https://YOURNAME.app.n8n.cloud/webhook/surface-candidates)
+  const N8N_WEBHOOK_URL = "REPLACE_WITH_YOUR_N8N_WEBHOOK_URL";
+  // ---------------------------------------------------------------------------
+
+  // Encore launches this page with the current Search GUID. We accept it from
+  // either a query string (?search_guid=...) OR a path style (.../search_guid=...).
+  function extractGuid() {
+    const re = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get("search_guid") || params.get("searchGUID") || params.get("guid");
+    const haystack = (fromQuery || "") + " " + window.location.href;
+    const m = haystack.match(re);
+    return m ? m[0].toUpperCase() : null;
+  }
+
+  const guid = extractGuid();
+  const statusEl = document.getElementById("status");
+  const btn = document.getElementById("go");
+  document.getElementById("guidView").textContent = guid || "not found";
+
+  if (!guid) {
+    statusEl.innerHTML = '<span class="err">No Search GUID in the URL. Launch this page from the Encore search menu.</span>';
+  } else {
+    btn.disabled = false;
+  }
+
+  btn.addEventListener("click", async () => {
+    if (N8N_WEBHOOK_URL.startsWith("REPLACE_")) {
+      statusEl.innerHTML = '<span class="err">Set N8N_WEBHOOK_URL in this page first.</span>';
+      return;
+    }
+    btn.disabled = true;
+    statusEl.innerHTML = '<span class="spin"></span> Surfacing candidates…';
+    try {
+      const res = await fetch(N8N_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ search_guid: guid, source: "encore-launch-page" })
+      });
+      if (!res.ok) throw new Error("Webhook returned " + res.status);
+      statusEl.innerHTML = '<span class="ok">Done. Candidates are being written to the review sheet — check your email for the link.</span>';
+    } catch (e) {
+      statusEl.innerHTML = '<span class="err">Could not reach the automation: ' + e.message + '</span>';
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
